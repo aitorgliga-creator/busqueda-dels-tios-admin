@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8" />
+  <title>Admin – Busqueda dels Tions</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/comic-sans-ms">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * { font-family: 'Comic Sans MS', sans-serif; }
+    body { margin:0; background:#fff7e6; }
+
+    .layout {
+      display:flex;
+      height:100vh;
+    }
+
+    .sidebar {
+      width:320px;
+      padding:20px;
+      background:#fff7e6;
+      border-right:4px dashed #d48b00;
+      overflow-y:auto;
+    }
+
+    #map {
+      flex:1;
+      height:100%;
+    }
+
+    input, button, select {
+      padding:10px; border-radius:8px; border:2px solid #d48b00;
+      width:100%; margin-bottom:10px;
+    }
+
+    button { background:#ffb347; font-weight:bold; }
+
+    .community-item {
+      background:#ffe9c4; padding:10px; border-radius:10px;
+      border:2px solid #d48b00; margin-bottom:8px;
+    }
+  </style>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
+    import { getDatabase, ref, set, push, onValue } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBEqhalKNJrHLECJx-fu7Hdwp1EIim6fnI",
+      authDomain: "busqueda-tio.firebaseapp.com",
+      databaseURL: "https://busqueda-tio-default-rtdb.firebaseio.com",
+      projectId: "busqueda-tio",
+      storageBucket: "busqueda-tio.firebasestorage.app",
+      messagingSenderId: "763430921719",
+      appId: "1:763430921719:web:ea09fd12f4536165b33af2",
+      measurementId: "G-CMDSGHQERX"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    /* ------------------------------
+       CREAR COMUNITAT
+    ------------------------------ */
+    window.createCommunity = function () {
+      const name = document.getElementById("communityName").value.trim();
+      const code = document.getElementById("communityCodeCreate").value.trim();
+
+      if (!name || !code) {
+        alert("Falten dades!");
+        return;
+      }
+
+      const communityRef = ref(db, "communities/" + code);
+
+      set(communityRef, {
+        code,
+        name
+      });
+
+      alert("Comunitat creada!");
+      document.getElementById("communityName").value = "";
+      document.getElementById("communityCodeCreate").value = "";
+
+      loadCommunities();
+      loadCommunitySelect();
+    };
+
+    /* ------------------------------
+       UNIR-SE A COMUNITAT
+    ------------------------------ */
+    window.joinCommunity = function () {
+      const code = document.getElementById("inviteCode").value.trim();
+      if (!code) return alert("Introdueix un codi!");
+
+      const communityRef = ref(db, "communities/" + code);
+
+      set(communityRef, {
+        code,
+        name: "Comunitat " + code
+      });
+
+      alert("Comunitat afegida!");
+      document.getElementById("inviteCode").value = "";
+      loadCommunities();
+      loadCommunitySelect();
+    };
+
+    /* ------------------------------
+       CARREGAR COMUNITATS
+    ------------------------------ */
+    window.loadCommunities = function () {
+      const list = document.getElementById("communityList");
+      list.innerHTML = "";
+
+      const communitiesRef = ref(db, "communities");
+
+      onValue(communitiesRef, snapshot => {
+        list.innerHTML = "";
+        const data = snapshot.val();
+        if (!data) return;
+
+        Object.values(data).forEach(c => {
+          const div = document.createElement("div");
+          div.className = "community-item";
+          div.innerHTML = `<strong>${c.name}</strong> <span>${c.code}</span>`;
+          list.appendChild(div);
+        });
+      });
+    };
+
+    /* ------------------------------
+       AFEGIR TIÓ
+    ------------------------------ */
+    window.addTio = function () {
+      const name = document.getElementById("tioName").value.trim();
+      const code = document.getElementById("tioCommunity").value.trim();
+      const coords = document.getElementById("tioCoords").value.trim();
+      const image = document.getElementById("tioImage").value.trim();
+
+      if (!name || !code || !coords) {
+        alert("Falten dades!");
+        return;
+      }
+
+      const [lat, lng] = coords.split(",").map(Number);
+
+      const tioRef = push(ref(db, "tions/" + code));
+
+      set(tioRef, {
+        name,
+        lat,
+        lng,
+        image
+      });
+
+      alert("Tió afegit!");
+      document.getElementById("tioName").value = "";
+      document.getElementById("tioCoords").value = "";
+      document.getElementById("tioImage").value = "";
+    };
+
+    /* ------------------------------
+       CARREGAR COMUNITATS AL SELECT
+    ------------------------------ */
+    window.loadCommunitySelect = function () {
+      const select = document.getElementById("tioCommunity");
+      select.innerHTML = "";
+
+      const communitiesRef = ref(db, "communities");
+
+      onValue(communitiesRef, snapshot => {
+        select.innerHTML = "";
+        const data = snapshot.val();
+        if (!data) return;
+
+        Object.values(data).forEach(c => {
+          const opt = document.createElement("option");
+          opt.value = c.code;
+          opt.textContent = c.name;
+          select.appendChild(opt);
+        });
+      });
+    };
+
+    /* ------------------------------
+       MAPA
+    ------------------------------ */
+    window.onload = () => {
+      loadCommunities();
+      loadCommunitySelect();
+
+      const map = L.map('map').setView([40.62, 0.59], 14);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+
+      map.on("click", e => {
+        document.getElementById("tioCoords").value =
+          e.latlng.lat.toFixed(6) + "," + e.latlng.lng.toFixed(6);
+      });
+    };
+  </script>
+</head>
+<body>
+
+<div class="layout">
+
+  <div class="sidebar">
+
+    <h2>Crear comunitat</h2>
+    <input id="communityName" type="text" placeholder="Nom de la comunitat">
+    <input id="communityCodeCreate" type="text" placeholder="Codi de comunitat">
+    <button onclick="createCommunity()">➕ Crear comunitat</button>
+
+    <h2>Unir-se a una comunitat</h2>
+    <input id="inviteCode" type="text" placeholder="Codi de comunitat">
+    <button onclick="joinCommunity()">🎁 Unir-me</button>
+
+    <h2>Afegir Tió</h2>
+    <input id="tioName" type="text" placeholder="Nom del Tió">
+    <select id="tioCommunity"></select>
+    <input id="tioCoords" type="text" placeholder="Lat,Lng">
+    <input id="tioImage" type="text" placeholder="URL imatge">
+    <button onclick="addTio()">➕ Afegir Tió</button>
+
+    <h2>Comunitats</h2>
+    <div id="communityList"></div>
+
+  </div>
+
+  <div id="map"></div>
+
+</div>
+
+</body>
+</html>
